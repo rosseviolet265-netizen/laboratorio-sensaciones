@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>El Laboratorio de Sensaciones — Sintetizador Visual</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter & Cormorant Garamond para frases poéticas -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,600&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Cormorant Garamond', 'serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            lab: {
+              dark: '#06080d',
+              panel: 'rgba(13, 17, 28, 0.62)',
+              border: 'rgba(255, 255, 255, 0.1)',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Estilos personalizados para deslizadores e interfaz de sintetizador */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #06080d;
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 0;
+    }
+
+    /* Glassmorphism sutil */
+    .glass-panel {
+      background: rgba(11, 15, 25, 0.60);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-pill {
+      background: rgba(15, 21, 35, 0.55);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Sliders estilo sintetizador */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    input[type="range"]:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-color, #38bdf8);
+      box-shadow: 0 0 12px var(--accent-glow, rgba(56, 189, 248, 0.7));
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-color, #38bdf8);
+      box-shadow: 0 0 12px var(--accent-glow, rgba(56, 189, 248, 0.7));
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    /* Scrollbar discreto para el panel en pantallas pequeñas */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+    }
+
+    /* Transiciones suaves de visibilidad UI */
+    .ui-transition {
+      transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .ui-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(12px);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-sky-500/30 selection:text-white">
+
+  <!-- Lienzo Generativo a Pantalla Completa -->
+  <canvas id="synthCanvas"></canvas>
+
+  <!-- Barra Superior: Identidad + Botón Modo Inmersivo -->
+  <header class="fixed top-0 left-0 right-0 z-20 flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 pointer-events-none">
+    <!-- Marca / Estado del Laboratorio -->
+    <div id="brandBadge" class="ui-transition pointer-events-auto glass-pill rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 flex items-center gap-3">
+      <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8] animate-pulse"></span>
+      <div>
+        <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-white leading-tight">
+          El Laboratorio de Sensaciones
+        </h1>
+        <p class="text-[10px] sm:text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+          Sintetizador Visual · <span id="activeModeLabel" class="text-sky-300">Lluvia Nocturna</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- Controles Rápidos Superiores -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      <!-- Botón colapsar/expandir panel de control -->
+      <button id="togglePanelBtn" title="Mostrar u ocultar controles"
+        class="ui-transition glass-pill hover:bg-white/10 active:scale-95 text-slate-200 rounded-2xl px-3 py-2.5 sm:px-3.5 text-xs font-medium flex items-center gap-2 transition cursor-pointer">
+        <svg id="panelIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+          <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+          <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+          <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+        <span id="togglePanelText" class="hidden sm:inline">Controles</span>
+      </button>
+
+      <!-- Botón Modo Inmersivo -->
+      <button id="immersiveBtn" title="Modo Inmersivo (Ocultar interfaz)"
+        class="glass-pill hover:bg-white/10 active:scale-95 text-slate-200 rounded-2xl px-3 py-2.5 sm:px-4 text-xs font-medium flex items-center gap-2 transition cursor-pointer">
+        <svg id="eyeIconOpen" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+        <svg id="eyeIconClosed" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-300 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>
+        </svg>
+        <span id="immersiveBtnText">Modo Inmersivo</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Panel Principal de Control (Sintetizador) -->
+  <aside id="controlPanel"
+    class="ui-transition fixed z-20 bottom-3 left-3 right-3 sm:bottom-auto sm:top-20 sm:left-6 sm:right-auto sm:w-[360px] max-h-[76vh] sm:max-h-[calc(100vh-105px)] overflow-y-auto custom-scroll glass-panel rounded-3xl p-4 sm:p-5 flex flex-col gap-5">
+
+    <!-- Sección 1: Modos / Atmósferas -->
+    <div>
+      <div class="flex items-center justify-between mb-2.5">
+        <span class="text-[11px] font-mono uppercase tracking-widest text-slate-400">01 · Atmósferas</span>
+        <span id="bpmIndicator" class="text-[10px] font-mono text-slate-500">60 FPS · FLUJO</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2" id="presetsGrid">
+        <button data-preset="rain"
+          class="preset-btn active text-left p-2.5 rounded-2xl border border-sky-400/50 bg-sky-500/15 transition-all cursor-pointer">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-white">Lluvia Nocturna</span>
+            <span class="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+          </div>
+          <p class="text-[10px] text-slate-300/80 leading-snug">Gotas suaves y estela azul profundo</p>
+        </button>
+
+        <button data-preset="neon"
+          class="preset-btn text-left p-2.5 rounded-2xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] transition-all cursor-pointer">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-white">Neón Calma</span>
+            <span class="w-2 h-2 rounded-full bg-fuchsia-400 shadow-[0_0_8px_#e879f9]"></span>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-snug">Orbes magenta, violeta y red sutil</p>
+        </button>
+
+        <button data-preset="sunset"
+          class="preset-btn text-left p-2.5 rounded-2xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] transition-all cursor-pointer">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-white">Atardecer Digital</span>
+            <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-snug">Ondas coral y brasas ascendentes</p>
+        </button>
+
+        <button data-preset="forest"
+          class="preset-btn text-left p-2.5 rounded-2xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] transition-all cursor-pointer">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-white">Bosque Biolum.</span>
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-snug">Luciérnagas esmeralda pulsantes</p>
+        </button>
+      </div>
+    </div>
+
+    <!-- Sección 2: Parámetros / Deslizadores -->
+    <div class="space-y-3.5 border-t border-white/10 pt-4">
+      <span class="block text-[11px] font-mono uppercase tracking-widest text-slate-400">02 · Modulación Visual</span>
+
+      <!-- Slider: Color / Matiz -->
+      <div>
+        <div class="flex justify-between text-xs mb-1.5">
+          <label for="hueSlider" class="text-slate-300">Color / Matiz</label>
+          <span id="hueVal" class="font-mono text-[11px] text-slate-400">0°</span>
+        </div>
+        <input id="hueSlider" type="range" min="-180" max="180" value="0" />
+      </div>
+
+      <!-- Slider: Velocidad -->
+      <div>
+        <div class="flex justify-between text-xs mb-1.5">
+          <label for="speedSlider" class="text-slate-300">Velocidad de movimiento</label>
+          <span id="speedVal" class="font-mono text-[11px] text-slate-400">1.0x</span>
+        </div>
+        <input id="speedSlider" type="range" min="0.1" max="3.0" step="0.1" value="1.0" />
+      </div>
+
+      <!-- Slider: Densidad / Partículas -->
+      <div>
+        <div class="flex justify-between text-xs mb-1.5">
+          <label for="densitySlider" class="text-slate-300">Densidad / Partículas</label>
+          <span id="densityVal" class="font-mono text-[11px] text-slate-400">120</span>
+        </div>
+        <input id="densitySlider" type="range" min="20" max="260" step="5" value="120" />
+      </div>
+
+      <!-- Slider: Intensidad de brillo / Estela -->
+      <div>
+        <div class="flex justify-between text-xs mb-1.5">
+          <label for="glowSlider" class="text-slate-300">Intensidad de brillo / Estela</label>
+          <span id="glowVal" class="font-mono text-[11px] text-slate-400">70%</span>
+        </div>
+        <input id="glowSlider" type="range" min="10" max="100" step="1" value="70" />
+      </div>
+    </div>
+
+    <!-- Sección 3: Interruptores / Toggles -->
+    <div class="space-y-2.5 border-t border-white/10 pt-4">
+      <span class="block text-[11px] font-mono uppercase tracking-widest text-slate-400 mb-2">03 · Interruptores</span>
+
+      <!-- Toggle: Partículas flotantes -->
+      <label class="flex items-center justify-between cursor-pointer py-1">
+        <span class="text-xs text-slate-200">Partículas flotantes</span>
+        <div class="relative inline-flex items-center">
+          <input type="checkbox" id="toggleParticles" class="sr-only peer" checked>
+          <div class="w-9 h-5 bg-white/10 rounded-full peer peer-checked:bg-sky-500/70 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+        </div>
+      </label>
+
+      <!-- Toggle: Conexiones / Constelaciones -->
+      <label class="flex items-center justify-between cursor-pointer py-1">
+        <span class="text-xs text-slate-200">Conexiones / Constelaciones</span>
+        <div class="relative inline-flex items-center">
+          <input type="checkbox" id="toggleConstellations" class="sr-only peer">
+          <div class="w-9 h-5 bg-white/10 rounded-full peer peer-checked:bg-sky-500/70 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+        </div>
+      </label>
+
+      <!-- Toggle: Interacción con el cursor -->
+      <label class="flex items-center justify-between cursor-pointer py-1">
+        <span class="text-xs text-slate-200">Interacción con el cursor</span>
+        <div class="relative inline-flex items-center">
+          <input type="checkbox" id="toggleCursor" class="sr-only peer" checked>
+          <div class="w-9 h-5 bg-white/10 rounded-full peer peer-checked:bg-sky-500/70 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+        </div>
+      </label>
+
+      <!-- Toggle: Audio ambiental sintético -->
+      <label class="flex items-center justify-between cursor-pointer py-1">
+        <div>
+          <span class="text-xs text-slate-200 block">Audio ambiental sintético</span>
+          <span class="text-[10px] text-slate-400">Drone armónico Web Audio API</span>
+        </div>
+        <div class="relative inline-flex items-center">
+          <input type="checkbox" id="toggleAudio" class="sr-only peer">
+          <div class="w-9 h-5 bg-white/10 rounded-full peer peer-checked:bg-emerald-500/70 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+        </div>
+      </label>
+    </div>
+
+    <!-- Sección 4: Lanzador de Pensamientos / Frases Flotantes -->
+    <div class="border-t border-white/10 pt-4">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-mono uppercase tracking-widest text-slate-400">04 · Pensamientos Flotantes</span>
+        <button id="randomThoughtBtn" type="button"
+          class="text-[11px] text-sky-300 hover:text-white underline underline-offset-2 transition cursor-pointer">
+          Frase aleatoria
+        </button>
+      </div>
+
+      <form id="thoughtForm" class="flex gap-2">
+        <input id="thoughtInput" type="text" maxlength="90"
+          placeholder="Escribe un pensamiento para liberar..."
+          class="flex-1 bg-white/[0.06] border border-white/10 focus:border-sky-400/60 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 outline-none transition" />
+        <button type="submit"
+          class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-xs font-medium text-white transition cursor-pointer shrink-0">
+          Lanzar
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Notificación flotante sutil (reemplaza alert) -->
+  <div id="toastMsg"
+    class="fixed bottom-5 right-5 z-30 glass-pill rounded-2xl px-4 py-2.5 text-xs text-slate-200 opacity-0 pointer-events-none transition-opacity duration-300">
+  </div>
+
+  <script>
+    /**
+     * EL LABORATORIO DE SENSACIONES (SINTETIZADOR VISUAL)
+     * Motor generativo 2D en Canvas a 60fps + Sintetizador de audio Web Audio API
+     */
+
+    // =========================================================================
+    // 1. CONFIGURACIÓN Y PRESETS DE ATMÓSFERAS
+    // =========================================================================
+    const PRESETS = {
+      rain: {
+        name: 'Lluvia Nocturna',
+        baseHue: 205,          // Azul profundo / Cian
+        secondaryHue: 190,
+        bgRgb: [6, 11, 22],
+        accentHex: '#38bdf8',
+        accentGlow: 'rgba(56, 189, 248, 0.7)',
+        physics: 'rain',       // Caída vertical suave con inclinación por viento
+        speed: 1.2,
+        density: 150,
+        glow: 75,
+        constellations: false,
+        cursorMode: 'repel',
+        chordFreqs: [110.00, 164.81, 196.00, 246.94], // Am7 profundo
+      },
+      neon: {
+        name: 'Neón Calma',
+        baseHue: 295,          // Magenta / Violeta / Cian eléctrico
+        secondaryHue: 185,
+        bgRgb: [12, 7, 22],
+        accentHex: '#e879f9',
+        accentGlow: 'rgba(232, 121, 249, 0.7)',
+        physics: 'float',      // Flotación orbital suave
+        speed: 0.9,
+        density: 95,
+        glow: 85,
+        constellations: true,
+        cursorMode: 'attract',
+        chordFreqs: [130.81, 196.00, 246.94, 293.66], // Cmaj9 etéreo
+      },
+      sunset: {
+        name: 'Atardecer Digital',
+        baseHue: 18,           // Naranja cálido / Coral / Dorado
+        secondaryHue: 335,
+        bgRgb: [20, 9, 14],
+        accentHex: '#fb923c',
+        accentGlow: 'rgba(251, 146, 60, 0.7)',
+        physics: 'rise',       // Partículas ascendentes como brasas cálidas + ondas
+        speed: 1.0,
+        density: 115,
+        glow: 80,
+        constellations: false,
+        cursorMode: 'attract',
+        chordFreqs: [146.83, 220.00, 261.63, 329.63], // Dm9 cálido
+      },
+      forest: {
+        name: 'Bosque Bioluminiscente',
+        baseHue: 152,          // Verde esmeralda / Turquesa / Lima suave
+        secondaryHue: 88,
+        bgRgb: [5, 16, 14],
+        accentHex: '#34d399',
+        accentGlow: 'rgba(52, 211, 153, 0.7)',
+        physics: 'firefly',    // Movimiento orgánico errático + pulso luminoso
+        speed: 0.8,
+        density: 110,
+        glow: 90,
+        constellations: true,
+        cursorMode: 'attract',
+        chordFreqs: [98.00, 146.83, 220.00, 246.94],  // G6/9 orgánico
+      }
+    };
+
+    const POETIC_THOUGHTS = [
+      "El silencio también tiene su propia frecuencia.",
+      "Respira despacio: todo lo que vibra encuentra su centro.",
+      "Somos fragmentos de luz aprendiendo a observarse.",
+      "Incluso la lluvia más fría alimenta raíces invisibles.",
+      "Hay calma en soltar lo que no necesita explicación.",
+      "Cada pensamiento es una onda cruzando un océano nocturno.",
+      "La quietud no es ausencia, es espacio para sentir.",
+      "Flotar sin prisa en la inmensidad de este instante.",
+      "Donde termina el ruido, empieza tu verdadera voz.",
+      "Observa cómo la luz transforma la oscuridad sin luchar contra ella."
+    ];
+
+    // Estado global reactivo del sintetizador
+    const state = {
+      presetKey: 'rain',
+      hueShift: 0,
+      speed: 1.2,
+      density: 150,
+      glow: 75,
+      showParticles: true,
+      showConstellations: false,
+      cursorInteraction: true,
+      audioEnabled: false,
+      uiHidden: false,
+      panelCollapsed: false,
+      time: 0
+    };
+
+    // =========================================================================
+    // 2. MOTOR DE AUDIO AMBIENTAL SINTÉTICO (WEB AUDIO API)
+    // =========================================================================
+    class AmbientDroneSynth {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.filter = null;
+        this.oscillators = [];
+        this.lfo = null;
+        this.isRunning = false;
+      }
+
+      start(freqs) {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+          if (this.isRunning) return;
+
+          const now = this.ctx.currentTime;
+
+          // Ganancia maestra con fade-in suave
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.setValueAtTime(0.0001, now);
+          this.masterGain.gain.exponentialRampToValueAtTime(0.14, now + 2.2);
+
+          // Filtro paso bajo cálido
+          this.filter = this.ctx.createBiquadFilter();
+          this.filter.type = 'lowpass';
+          this.filter.frequency.setValueAtTime(480, now);
+          this.filter.Q.setValueAtTime(1.5, now);
+
+          // LFO lento para modular la respiración del filtro
+          this.lfo = this.ctx.createOscillator();
+          const lfoGain = this.ctx.createGain();
+          this.lfo.frequency.setValueAtTime(0.12, now); // Ciclo de ~8 segundos
+          lfoGain.gain.setValueAtTime(180, now);
+          this.lfo.connect(lfoGain);
+          lfoGain.connect(this.filter.frequency);
+          this.lfo.start(now);
+
+          this.filter.connect(this.masterGain);
+          this.masterGain.connect(this.ctx.destination);
+
+          // Crear voces armónicas desafinadas levemente para amplitud estéreo/orgánica
+          this.oscillators = freqs.map((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const voiceGain = this.ctx.createGain();
+
+            osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            osc.detune.setValueAtTime((idx - 1.5) * 6, now); // Desafinación sutil en cents
+
+            voiceGain.gain.setValueAtTime(0.22 / freqs.length, now);
+            osc.connect(voiceGain);
+            voiceGain.connect(this.filter);
+            osc.start(now);
+            return osc;
+          });
+
+          this.isRunning = true;
+        } catch (err) {
+          console.warn('No se pudo iniciar Web Audio API:', err);
+        }
+      }
+
+      setChord(freqs) {
+        if (!this.isRunning || !this.ctx || !this.oscillators.length) return;
+        const now = this.ctx.currentTime;
+        this.oscillators.forEach((osc, i) => {
+          const targetFreq = freqs[i % freqs.length];
+          osc.frequency.cancelScheduledValues(now);
+          osc.frequency.setTargetAtTime(targetFreq, now, 0.8);
+        });
+      }
+
+      modulate(hueShift, speed) {
+        if (!this.isRunning || !this.ctx || !this.filter) return;
+        const now = this.ctx.currentTime;
+        const cutoff = Math.max(220, Math.min(1100, 460 + hueShift * 1.4 + speed * 80));
+        this.filter.frequency.setTargetAtTime(cutoff, now, 0.4);
+      }
+
+      stop() {
+        if (!this.isRunning || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.4);
+
+        const oldOscs = [...this.oscillators];
+        const oldLfo = this.lfo;
+        this.oscillators = [];
+        this.isRunning = false;
+
+        setTimeout(() => {
+          oldOscs.forEach(o => { try { o.stop(); o.disconnect(); } catch (e) {} });
+          if (oldLfo) { try { oldLfo.stop(); oldLfo.disconnect(); } catch (e) {} }
+        }, 1200);
+      }
+    }
+
+    const droneSynth = new AmbientDroneSynth();
+
+    // =========================================================================
+    // 3. MOTOR VISUAL GENERATIVO EN CANVAS (PARTÍCULAS, ONDAS Y FRASES)
+    // =========================================================================
+    const canvas = document.getElementById('synthCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+
+    // Puntero (ratón o dedo)
+    const pointer = {
+      x: -9999,
+      y: -9999,
+      active: false
+    };
+
+    let particles = [];
+    let floatingThoughts = [];
+    let thoughtIndex = 0;
+
+    function resizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // Clase Partícula Sensorial
+    class Particle {
+      constructor(randomY = true) {
+        this.reset(randomY);
+      }
+
+      reset(randomY = false) {
+        const preset = PRESETS[state.presetKey];
+        this.x = Math.random() * width;
+        this.y = randomY ? Math.random() * height : (preset.physics === 'rise' ? height + 20 : -20);
+        this.size = Math.random() * 2.8 + 1.1;
+        this.baseAlpha = Math.random() * 0.55 + 0.25;
+        this.phase = Math.random() * Math.PI * 2;
+        this.hueOffset = (Math.random() - 0.5) * 34;
+        this.isSecondary = Math.random() > 0.65;
+
+        // Velocidades base según física
+        this.vx = (Math.random() - 0.5) * 0.8;
+        this.vy = (Math.random() - 0.5) * 0.8;
+      }
+
+      update(dt) {
+        const preset = PRESETS[state.presetKey];
+        const spd = state.speed;
+        this.phase += 0.025 * spd;
+
+        if (preset.physics === 'rain') {
+          // Lluvia nocturna: caída suave con ligera brisa diagonal
+          this.x += (0.45 + Math.sin(this.phase * 0.4) * 0.2) * spd;
+          this.y += (3.8 + this.size * 1.1) * spd;
+          if (this.y > height + 30) {
+            this.y = -20;
+            this.x = Math.random() * width;
+          }
+          if (this.x > width + 20) this.x = -20;
+        } else if (preset.physics === 'rise') {
+          // Atardecer digital: ascenso cálido ondulante
+          this.x += Math.sin(this.phase) * 0.65 * spd;
+          this.y -= (0.9 + this.size * 0.35) * spd;
+          if (this.y < -30) {
+            this.y = height + 20;
+            this.x = Math.random() * width;
+          }
+        } else if (preset.physics === 'firefly') {
+          // Bosque bioluminiscente: nado orgánico curvo
+          this.vx += Math.cos(this.phase * 1.3) * 0.03 * spd;
+          this.vy += Math.sin(this.phase * 1.1) * 0.03 * spd;
+          this.vx *= 0.96;
+          this.vy *= 0.96;
+          this.x += this.vx * spd * 1.6;
+          this.y += this.vy * spd * 1.6;
+          this.wrapEdges();
+        } else {
+          // Neón Calma: flotación suave armónica
+          this.x += (this.vx + Math.cos(this.phase * 0.6) * 0.35) * spd;
+          this.y += (this.vy + Math.sin(this.phase * 0.6) * 0.35) * spd;
+          this.wrapEdges();
+        }
+
+        // Interacción magnética con el cursor / toque
+        if (state.cursorInteraction && pointer.active) {
+          const dx = pointer.x - this.x;
+          const dy = pointer.y - this.y;
+          const distSq = dx * dx + dy * dy;
+          const maxRadius = 190;
+
+          if (distSq < maxRadius * maxRadius && distSq > 1) {
+            const dist = Math.sqrt(distSq);
+            const force = (1 - dist / maxRadius) * 2.4;
+            const dir = preset.cursorMode === 'repel' ? -1 : 1;
+            this.x += (dx / dist) * force * dir;
+            this.y += (dy / dist) * force * dir;
+          }
+        }
+      }
+
+      wrapEdges() {
+        if (this.x < -30) this.x = width + 30;
+        if (this.x > width + 30) this.x = -30;
+        if (this.y < -30) this.y = height + 30;
+        if (this.y > height + 30) this.y = -30;
+      }
+
+      draw() {
+        const preset = PRESETS[state.presetKey];
+        const rawHue = (this.isSecondary ? preset.secondaryHue : preset.baseHue) + state.hueShift + this.hueOffset;
+        const hue = ((rawHue % 360) + 360) % 360;
+        const glowFactor = state.glow / 100;
+
+        // Pulso orgánico
+        const pulse = preset.physics === 'firefly'
+          ? 0.45 + 0.55 * Math.sin(this.phase * 1.8)
+          : 0.75 + 0.25 * Math.sin(this.phase);
+
+        const alpha = Math.min(1, this.baseAlpha * pulse * (0.6 + glowFactor * 0.6));
+
+        ctx.save();
+        if (preset.physics === 'rain') {
+          // Dibujar gota estilizada con estela
+          const streakLen = (10 + this.size * 5) * Math.min(2.2, state.speed * 0.9 + 0.4);
+          const grad = ctx.createLinearGradient(this.x, this.y - streakLen, this.x, this.y);
+          grad.addColorStop(0, `hsla(${hue}, 90%, 65%, 0)`);
+          grad.addColorStop(1, `hsla(${hue}, 95%, 75%, ${alpha})`);
+
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = this.size * 0.65;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(this.x - streakLen * 0.12, this.y - streakLen);
+          ctx.lineTo(this.x, this.y);
+          ctx.stroke();
+        } else {
+          // Dibujar orbe / luciérnaga con halo luminoso
+          const radius = this.size * (1 + glowFactor * 0.6);
+          if (glowFactor > 0.25) {
+            ctx.shadowBlur = 14 * glowFactor;
+            ctx.shadowColor = `hsla(${hue}, 95%, 65%, ${alpha})`;
+          }
+          ctx.fillStyle = `hsla(${hue}, 92%, 72%, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Clase Pensamiento / Frase Flotante
+    class FloatingThought {
+      constructor(text) {
+        this.text = text;
+        const margin = Math.min(140, width * 0.18);
+        this.x = margin + Math.random() * Math.max(40, width - margin * 2);
+        this.y = height * (0.35 + Math.random() * 0.42);
+        this.life = 0;
+        this.maxLife = 540; // ~9 segundos a 60fps
+        this.driftX = (Math.random() - 0.5) * 0.35;
+        this.driftY = -0.32 - Math.random() * 0.25;
+        this.phase = Math.random() * Math.PI * 2;
+      }
+
+      update() {
+        const spd = Math.max(0.4, state.speed * 0.75);
+        this.life += 1;
+        this.phase += 0.02;
+        this.x += (this.driftX + Math.sin(this.phase) * 0.25) * spd;
+        this.y += this.driftY * spd;
+      }
+
+      draw() {
+        const progress = this.life / this.maxLife;
+        // Curva de aparición suave y desvanecimiento lento
+        let alpha = 1;
+        if (progress < 0.14) {
+          alpha = progress / 0.14;
+        } else if (progress > 0.68) {
+          alpha = Math.max(0, 1 - (progress - 0.68) / 0.32);
+        }
+
+        const preset = PRESETS[state.presetKey];
+        const hue = ((preset.baseHue + state.hueShift) % 360 + 360) % 360;
+        const fontSize = width < 640 ? 20 : 27;
+
+        ctx.save();
+        ctx.font = `italic 500 ${fontSize}px "Cormorant Garamond", Georgia, serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Halo luminoso detrás del texto
+        ctx.shadowColor = `hsla(${hue}, 95%, 65%, ${alpha * 0.85})`;
+        ctx.shadowBlur = 22;
+
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.95})`;
+        ctx.fillText(`“${this.text}”`, this.x, this.y);
+        ctx.restore();
+      }
+
+      isDead() {
+        return this.life >= this.maxLife;
+      }
+    }
+
+    function syncParticleCount() {
+      const target = state.density;
+      while (particles.length < target) {
+        particles.push(new Particle(true));
+      }
+      if (particles.length > target) {
+        particles.length = target;
+      }
+    }
+
+    // Dibuja ondas atmosféricas de fondo y aura del cursor
+    function drawAtmosphereBackdrop() {
+      const preset = PRESETS[state.presetKey];
+      const [r, g, b] = preset.bgRgb;
+      const glowFactor = state.glow / 100;
+
+      // Estela controlada por el deslizador de brillo/estela
+      const trailAlpha = Math.max(0.12, 0.42 - glowFactor * 0.28);
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${trailAlpha})`;
+      ctx.fillRect(0, 0, width, height);
+
+      // Nebulosa radial respirando en el centro
+      const mainHue = ((preset.baseHue + state.hueShift) % 360 + 360) % 360;
+      const secHue = ((preset.secondaryHue + state.hueShift) % 360 + 360) % 360;
+      const pulseRadius = Math.max(width, height) * (0.45 + Math.sin(state.time * 0.5) * 0.05);
+
+      const radialGrad = ctx.createRadialGradient(
+        width * 0.5 + Math.cos(state.time * 0.3) * 60,
+        height * 0.48 + Math.sin(state.time * 0.25) * 40,
+        10,
+        width * 0.5,
+        height * 0.5,
+        pulseRadius
+      );
+      radialGrad.addColorStop(0, `hsla(${mainHue}, 85%, 45%, ${0.06 + glowFactor * 0.06})`);
+      radialGrad.addColorStop(0.55, `hsla(${secHue}, 80%, 35%, 0.03)`);
+      radialGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      ctx.fillStyle = radialGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Ondas horizontales sutiles especialmente visibles en Atardecer Digital
+      if (state.presetKey === 'sunset' || state.presetKey === 'neon') {
+        ctx.save();
+        ctx.strokeStyle = `hsla(${mainHue}, 90%, 65%, ${0.06 + glowFactor * 0.06})`;
+        ctx.lineWidth = 1.2;
+        for (let w = 0; w < 3; w++) {
+          ctx.beginPath();
+          const baseY = height * (0.62 + w * 0.11);
+          for (let x = 0; x <= width; x += 28) {
+            const y = baseY + Math.sin(x * 0.004 + state.time * (0.8 + w * 0.2) + w) * (18 + w * 8);
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Halo interactivo del cursor
+      if (state.cursorInteraction && pointer.active) {
+        const cursorGrad = ctx.createRadialGradient(pointer.x, pointer.y, 2, pointer.x, pointer.y, 150);
+        cursorGrad.addColorStop(0, `hsla(${mainHue}, 95%, 70%, 0.16)`);
+        cursorGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = cursorGrad;
+        ctx.beginPath();
+        ctx.arc(pointer.x, pointer.y, 150, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Dibuja líneas de constelación entre partículas cercanas
+    function drawConstellations() {
+      if (!state.showConstellations || !state.showParticles) return;
+
+      const preset = PRESETS[state.presetKey];
+      const hue = ((preset.baseHue + state.hueShift) % 360 + 360) % 360;
+      const maxDist = width < 640 ? 85 : 115;
+      const maxDistSq = maxDist * maxDist;
+
+      ctx.save();
+      ctx.lineWidth = 0.7;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p1 = particles[i];
+        // Limitar vecinos comprobados para garantizar 60fps estables
+        for (let j = i + 1; j < particles.length; j++) {
+          const p2 = particles[j];
+          const dx = p1.x - p2.x;
+          const dy = p1.y - p2.y;
+          const distSq = dx * dx + dy * dy;
+
+          if (distSq < maxDistSq) {
+            const alpha = (1 - Math.sqrt(distSq) / maxDist) * 0.28;
+            ctx.strokeStyle = `hsla(${hue}, 90%, 72%, ${alpha})`;
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    // Bucle principal de animación a 60fps
+    function animate() {
+      state.time += 0.016 * state.speed;
+
+      drawAtmosphereBackdrop();
+
+      if (state.showParticles) {
+        for (let i = 0; i < particles.length; i++) {
+          particles[i].update();
+        }
+        drawConstellations();
+        for (let i = 0; i < particles.length; i++) {
+          particles[i].draw();
+        }
+      }
+
+      // Actualizar y dibujar pensamientos flotantes
+      for (let i = floatingThoughts.length - 1; i >= 0; i--) {
+        const thought = floatingThoughts[i];
+        thought.update();
+        thought.draw();
+        if (thought.isDead()) {
+          floatingThoughts.splice(i, 1);
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // =========================================================================
+    // 4. INTERFAZ DE USUARIO Y EVENTOS INTERACTIVOS
+    // =========================================================================
+    const ui = {
+      activeModeLabel: document.getElementById('activeModeLabel'),
+      statusDot: document.getElementById('statusDot'),
+      presetBtns: document.querySelectorAll('.preset-btn'),
+      hueSlider: document.getElementById('hueSlider'),
+      hueVal: document.getElementById('hueVal'),
+      speedSlider: document.getElementById('speedSlider'),
+      speedVal: document.getElementById('speedVal'),
+      densitySlider: document.getElementById('densitySlider'),
+      densityVal: document.getElementById('densityVal'),
+      glowSlider: document.getElementById('glowSlider'),
+      glowVal: document.getElementById('glowVal'),
+      toggleParticles: document.getElementById('toggleParticles'),
+      toggleConstellations: document.getElementById('toggleConstellations'),
+      toggleCursor: document.getElementById('toggleCursor'),
+      toggleAudio: document.getElementById('toggleAudio'),
+      thoughtForm: document.getElementById('thoughtForm'),
+      thoughtInput: document.getElementById('thoughtInput'),
+      randomThoughtBtn: document.getElementById('randomThoughtBtn'),
+      immersiveBtn: document.getElementById('immersiveBtn'),
+      immersiveBtnText: document.getElementById('immersiveBtnText'),
+      eyeIconOpen: document.getElementById('eyeIconOpen'),
+      eyeIconClosed: document.getElementById('eyeIconClosed'),
+      togglePanelBtn: document.getElementById('togglePanelBtn'),
+      controlPanel: document.getElementById('controlPanel'),
+      brandBadge: document.getElementById('brandBadge'),
+      toastMsg: document.getElementById('toastMsg')
+    };
+
+    let toastTimeout = null;
+    function showToast(text) {
+      ui.toastMsg.textContent = text;
+      ui.toastMsg.classList.remove('opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        ui.toastMsg.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    function applyPreset(key) {
+      const preset = PRESETS[key];
+      if (!preset) return;
+
+      state.presetKey = key;
+      state.hueShift = 0;
+      state.speed = preset.speed;
+      state.density = preset.density;
+      state.glow = preset.glow;
+      state.showConstellations = preset.constellations;
+
+      // Actualizar controles UI
+      ui.activeModeLabel.textContent = preset.name;
+      ui.activeModeLabel.style.color = preset.accentHex;
+      ui.statusDot.style.backgroundColor = preset.accentHex;
+      ui.statusDot.style.boxShadow = `0 0 10px ${preset.accentHex}`;
+
+      document.documentElement.style.setProperty('--accent-color', preset.accentHex);
+      document.documentElement.style.setProperty('--accent-glow', preset.accentGlow);
+
+      ui.hueSlider.value = 0;
+      ui.hueVal.textContent = '0°';
+
+      ui.speedSlider.value = preset.speed;
+      ui.speedVal.textContent = `${preset.speed.toFixed(1)}x`;
+
+      ui.densitySlider.value = preset.density;
+      ui.densityVal.textContent = preset.density;
+
+      ui.glowSlider.value = preset.glow;
+      ui.glowVal.textContent = `${preset.glow}%`;
+
+      ui.toggleConstellations.checked = preset.constellations;
+
+      // Resaltar tarjeta activa
+      ui.presetBtns.forEach(btn => {
+        const isMatch = btn.dataset.preset === key;
+        btn.classList.toggle('border-white/10', !isMatch);
+        btn.classList.toggle('bg-white/[0.03]', !isMatch);
+        btn.style.borderColor = isMatch ? preset.accentHex : '';
+        btn.style.backgroundColor = isMatch ? 'rgba(255, 255, 255, 0.11)' : '';
+      });
+
+      syncParticleCount();
+      particles.forEach(p => p.reset(true));
+
+      if (state.audioEnabled) {
+        droneSynth.setChord(preset.chordFreqs);
+      }
+    }
+
+    // Eventos de botones de atmósfera
+    ui.presetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyPreset(btn.dataset.preset);
+      });
+    });
+
+    // Eventos de deslizadores
+    ui.hueSlider.addEventListener('input', (e) => {
+      state.hueShift = parseInt(e.target.value, 10);
+      ui.hueVal.textContent = `${state.hueShift > 0 ? '+' : ''}${state.hueShift}°`;
+      droneSynth.modulate(state.hueShift, state.speed);
+    });
+
+    ui.speedSlider.addEventListener('input', (e) => {
+      state.speed = parseFloat(e.target.value);
+      ui.speedVal.textContent = `${state.speed.toFixed(1)}x`;
+      droneSynth.modulate(state.hueShift, state.speed);
+    });
+
+    ui.densitySlider.addEventListener('input', (e) => {
+      state.density = parseInt(e.target.value, 10);
+      ui.densityVal.textContent = state.density;
+      syncParticleCount();
+    });
+
+    ui.glowSlider.addEventListener('input', (e) => {
+      state.glow = parseInt(e.target.value, 10);
+      ui.glowVal.textContent = `${state.glow}%`;
+    });
+
+    // Eventos de interruptores
+    ui.toggleParticles.addEventListener('change', (e) => {
+      state.showParticles = e.target.checked;
+    });
+
+    ui.toggleConstellations.addEventListener('change', (e) => {
+      state.showConstellations = e.target.checked;
+    });
+
+    ui.toggleCursor.addEventListener('change', (e) => {
+      state.cursorInteraction = e.target.checked;
+    });
+
+    ui.toggleAudio.addEventListener('change', (e) => {
+      state.audioEnabled = e.target.checked;
+      if (state.audioEnabled) {
+        droneSynth.start(PRESETS[state.presetKey].chordFreqs);
+        showToast('Audio ambiental activado');
+      } else {
+        droneSynth.stop();
+        showToast('Audio ambiental silenciado');
+      }
+    });
+
+    // Lanzador de pensamientos
+    function launchThought(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      floatingThoughts.push(new FloatingThought(clean));
+    }
+
+    ui.thoughtForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!ui.thoughtInput.value.trim()) {
+        showToast('Escribe una frase o pulsa "Frase aleatoria"');
+        return;
+      }
+      launchThought(ui.thoughtInput.value);
+      ui.thoughtInput.value = '';
+    });
+
+    ui.randomThoughtBtn.addEventListener('click', () => {
+      const phrase = POETIC_THOUGHTS[thoughtIndex % POETIC_THOUGHTS.length];
+      thoughtIndex++;
+      launchThought(phrase);
+    });
+
+    // Colapsar / expandir panel
+    ui.togglePanelBtn.addEventListener('click', () => {
+      state.panelCollapsed = !state.panelCollapsed;
+      ui.controlPanel.classList.toggle('ui-hidden', state.panelCollapsed);
+    });
+
+    // Modo Inmersivo (oculta toda la interfaz excepto el botón de regreso)
+    ui.immersiveBtn.addEventListener('click', () => {
+      state.uiHidden = !state.uiHidden;
+      ui.controlPanel.classList.toggle('ui-hidden', state.uiHidden || state.panelCollapsed);
+      ui.brandBadge.classList.toggle('ui-hidden', state.uiHidden);
+      ui.togglePanelBtn.classList.toggle('ui-hidden', state.uiHidden);
+
+      ui.eyeIconOpen.classList.toggle('hidden', state.uiHidden);
+      ui.eyeIconClosed.classList.toggle('hidden', !state.uiHidden);
+      ui.immersiveBtnText.textContent = state.uiHidden ? 'Mostrar Interfaz' : 'Modo Inmersivo';
+
+      if (state.uiHidden) {
+        showToast('Modo Inmersivo activo · Toca el lienzo para interactuar');
+      }
+    });
+
+    // Eventos de ratón y pantallas táctiles en el lienzo
+    window.addEventListener('mousemove', (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+    });
+
+    window.addEventListener('mouseleave', () => {
+      pointer.active = false;
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length > 0) {
+        pointer.x = e.touches[0].clientX;
+        pointer.y = e.touches[0].clientY;
+        pointer.active = true;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 0) {
+        pointer.x = e.touches[0].clientX;
+        pointer.y = e.touches[0].clientY;
+        pointer.active = true;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+      pointer.active = false;
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================================================================
+    // 5. INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('load', () => {
+      resizeCanvas();
+      applyPreset('rain');
+      animate();
+
+      // Lanzar una frase inicial de bienvenida tras un breve instante
+      setTimeout(() => {
+        launchThought('Bienvenido al Laboratorio de Sensaciones...');
+      }, 900);
+    });
+  </script>
+</body>
+</html>
